@@ -79,7 +79,7 @@ NPU and HBF are connected only through UCIe. To reach the speed of SG3, **one st
 | 16 (SG3) | 32 GT/s | 2 µs | **3.48 TB/s** | 3.07 TB/s | 217 to 218 GB/s |
 | 16 (SG3) | 32 GT/s | 3 µs | **2.79 TB/s** | 3.07 TB/s | 174 to 174 GB/s |
 | 12 | 32 GT/s | 2 µs | **2.61 TB/s** | 2.30 TB/s | 217 to 218 GB/s |
-| 8 | 32 GT/s | 2 µs | **1.74 TB/s** | 1.54 TB/s | 218 to 218 GB/s |
+| 8 | 32 GT/s | 2 µs | **1.74 TB/s** | 1.54 TB/s | 217 to 218 GB/s |
 | 16 (SG2) | 16 GT/s | 2 µs | **1.76 TB/s** | 1.54 TB/s | 110 to 110 GB/s |
 | 8 (SG1) | 8 GT/s | 2 µs | **0.39 TB/s** | 0.38 TB/s | 48 to 49 GB/s |
 
@@ -122,7 +122,7 @@ The adapter stands between the protocol layer and the PHY. It makes sure that ev
 - **Speed.** The two adapters add 3 cycles to the delay from one die to the other. One flit gets through in every cycle as long as PHY and wires take no more than 24 cycles one way. Beyond that, the buffer of 64 flits is too small.
 - **How often.** At a bit error rate of 10⁻¹⁵, a module has to repeat flits about once every 8 minutes in each direction (calculated).
 
-**Tests.** 90 tests pass: 45 with two adapters facing each other, 33 with the protocol layer on top, 12 for the speed. They damage, lose and double flits, and reset or retrain the link at any moment. The tests found 91 of 91 planted faults.
+**Tests.** 93 tests pass: 45 with two adapters facing each other, 36 with the protocol layer on top, 12 for the speed. They damage, lose and double flits, and reset or retrain the link at any moment. The tests found 91 of 91 planted faults. With other random start values of the registers (`SEED=1` to `7`), one or two of the 45 fail in each run (repeat of 2 January 2027); the cause is being looked for, see [HANDOVER.md](HANDOVER.md), section 6.
 
 **Area and clock.** After synthesis for 7 nm, without wires, an adapter takes 7,871 µm² and reaches 1,277 MHz in the typical corner. The buffer for repeats, a RAM of 130 kbit, comes on top.
 

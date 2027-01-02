@@ -856,7 +856,7 @@
    "quote": "Did you test full chip level including two die test ?",
    "effect": "The answer was no: single blocks, one complete flash channel and the base die with stand-ins for the channels had been tested, but never the complete base die, and never the real circuits of both dies through the link. Both tests were started the same day, each with a second engineer who attacks the result",
    "before": "Each die was tested against a model of the other one",
-   "after": "Both dies have run together since 26 December, with 2 of 16 channels and small sizes: cold start, writing the flash and three layers of experts came out right with 4 random starts, and with 2 more under damaged packets and wrong cells; 21 of 22 planted faults were caught. The runs show what is missing, too: no circuit of the compute die writes the flash, and one lost link means resetting the whole engine of its stack. The complete base die has passed with all 16 real channels at once (small sizes, one random start, a generator of traffic as compute die): 55.7 MB written, 47.3 MB read back, none wrong, while three channels were reset. A run with 128 planes and the timing of the product measures 217 GB/s per channel through both dies, 99 % of what the link carries (2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try stood still, because pages were asked for while the link was still in reset, and such a request is lost. A second engineer is checking the runs: docs/handover/chip_level.md. On 2 January 2027 the stored tests of the base die were repeated on today's sources as far as time allowed: 96 of 111 commands pass; among the 15 that fail are the five runs of one flash channel with the real NPU slice, stopped at time 0 by an assertion added on 25 December; the causes are being looked for (HANDOVER.md)",
+   "after": "Both dies have run together since 26 December, with 2 of 16 channels and small sizes: cold start, writing the flash and three layers of experts came out right with 4 random starts, and with 2 more under damaged packets and wrong cells; 21 of 22 planted faults were caught. The runs show what is missing, too: no circuit of the compute die writes the flash, and one lost link means resetting the whole engine of its stack. The complete base die has passed with all 16 real channels at once (small sizes, one random start, a generator of traffic as compute die): 55.7 MB written, 47.3 MB read back, none wrong, while three channels were reset. A run with 128 planes and the timing of the product measures 217 GB/s per channel through both dies, 99 % of what the link carries (2.19 million words, none wrong; the arithmetic is replaced by circuits of the same timing). Its first try stood still, because pages were asked for while the link was still in reset, and such a request is lost. A second engineer is checking the runs: docs/handover/chip_level.md. On 2 January 2027 the stored tests of the base die, of the adapter and of the link were repeated on today's sources as far as time allowed: 109 of 132 commands pass; among the 23 that fail are the five runs of one flash channel with the real NPU slice, stopped at time 0 by an assertion added on 25 December, and seven runs of the adapter's function tests with other random start values; the causes are being looked for (HANDOVER.md)",
    "type": "decision"
   },
   {
@@ -1462,13 +1462,10 @@
     "missed: tR 2 µs, 128 planes, slow parts, link at speed grade 2"
    ],
    "older": [
-    "mod16",
-    "mod16_n3",
-    "mod16_sg2",
     "all16"
    ],
    "cases": {
-    "tR 2 µs, 128 planes": "older",
+    "tR 2 µs, 128 planes": "reached",
     "tR 3 µs, 128 planes": "short",
     "tR 2 µs, 128 planes, slow parts, link at speed grade 2": "short",
     "the whole base die at once; flash, PHY and compute die as stand-ins": "older"
@@ -2506,7 +2503,7 @@
    "found": [
     {
      "file": "results/link_stack.json",
-     "sha256": "97f4817c75cf"
+     "sha256": "bae143935cfa"
     }
    ],
    "failed": [],
@@ -3612,14 +3609,14 @@
     "v_stack"
    ],
    "type": "metric",
-   "value": 3.4826,
+   "value": 3.4811,
    "target": 3.072,
    "ok": true,
-   "state": "older",
+   "state": "reached",
    "against": [],
    "basis": "rtl",
-   "age": "older",
-   "made": "2026-12-25 04:59 UTC, the sources have changed since",
+   "age": "today",
+   "made": "2027-01-02 02:34 UTC",
    "below": false
   },
   {
@@ -3643,14 +3640,14 @@
     "v_stack"
    ],
    "type": "metric",
-   "value": 2.7854,
+   "value": 2.7861,
    "target": 3.072,
    "ok": false,
    "state": "short",
    "against": [],
    "basis": "rtl",
-   "age": "older",
-   "made": "2026-12-25 04:59 UTC, the sources have changed since",
+   "age": "today",
+   "made": "2027-01-02 02:34 UTC",
    "below": false
   },
   {
@@ -3675,14 +3672,14 @@
     "v_stack"
    ],
    "type": "metric",
-   "value": 2.6112,
+   "value": 2.6131,
    "target": null,
    "ok": null,
    "state": "reached",
    "against": [],
    "basis": "rtl",
-   "age": "older",
-   "made": "2026-12-25 04:59 UTC, the sources have changed since"
+   "age": "today",
+   "made": "2027-01-02 02:34 UTC"
   },
   {
    "id": "mod8",
@@ -3706,14 +3703,14 @@
     "v_stack"
    ],
    "type": "metric",
-   "value": 1.7423,
+   "value": 1.7408,
    "target": null,
    "ok": null,
    "state": "reached",
    "against": [],
    "basis": "rtl",
-   "age": "older",
-   "made": "2026-12-25 04:59 UTC, the sources have changed since"
+   "age": "today",
+   "made": "2027-01-02 02:34 UTC"
   },
   {
    "id": "mod16_sg2",
@@ -3737,14 +3734,14 @@
     "v_stack"
    ],
    "type": "metric",
-   "value": 1.7555,
+   "value": 1.7556,
    "target": 3.072,
    "ok": false,
    "state": "short",
    "against": [],
    "basis": "rtl",
-   "age": "older",
-   "made": "2026-12-25 04:59 UTC, the sources have changed since",
+   "age": "today",
+   "made": "2027-01-02 02:34 UTC",
    "below": false
   },
   {
@@ -3769,14 +3766,14 @@
     "v_stack"
    ],
    "type": "metric",
-   "value": 0.3902,
+   "value": 0.39,
    "target": null,
    "ok": null,
    "state": "reached",
    "against": [],
    "basis": "rtl",
-   "age": "older",
-   "made": "2026-12-25 04:59 UTC, the sources have changed since"
+   "age": "today",
+   "made": "2027-01-02 02:34 UTC"
   },
   {
    "id": "stack_old",
@@ -9341,7 +9338,8 @@
     "rate_589_2"
    ],
    "count": {
-    "older": 3,
+    "tested": 1,
+    "older": 2,
     "weak": 1
    }
   },
@@ -9435,7 +9433,8 @@
     "write_sizes_2447"
    ],
    "count": {
-    "older": 7,
+    "tested": 6,
+    "older": 1,
     "no test": 1,
     "weak": 1
    }
@@ -9464,8 +9463,7 @@
     "types_1439"
    ],
    "count": {
-    "tested": 5,
-    "older": 1,
+    "tested": 6,
     "no result": 1
    }
   },
@@ -9499,11 +9497,11 @@
     "ucie_3366"
    ],
    "count": {
-    "older": 6,
-    "tested": 1,
+    "tested": 4,
+    "failed": 3,
     "no test": 4,
-    "failed": 1,
-    "no result": 1
+    "no result": 1,
+    "older": 1
    }
   },
   {
@@ -9668,9 +9666,9 @@
     "raw_2309_2"
    ],
    "count": {
-    "tested": 4,
+    "tested": 5,
     "no test": 1,
-    "older": 3
+    "older": 2
    }
   },
   {
@@ -9679,7 +9677,7 @@
    "name": "collect",
    "text": "Collects 4 KiB from any mix of pieces; a time limit set by the host ends an unfinished page with 0x5",
    "at": "5.4.1, 11.5.2.5",
-   "state": "older",
+   "state": "tested",
    "why": "",
    "statements": [
     "collect_2270",
@@ -9692,8 +9690,7 @@
     "collect_5174"
    ],
    "count": {
-    "older": 7,
-    "tested": 1
+    "tested": 8
    }
   },
   {
@@ -9714,8 +9711,7 @@
     "pending_5167"
    ],
    "count": {
-    "older": 5,
-    "tested": 1,
+    "tested": 6,
     "weak": 1
    }
   },
@@ -9747,8 +9743,7 @@
     "write_order_5184"
    ],
    "count": {
-    "older": 9,
-    "tested": 1,
+    "tested": 10,
     "weak": 1
    }
   },
@@ -9758,7 +9753,7 @@
    "name": "program_fail",
    "text": "A failed program is answered with 0x7, everything behind it with 0x6, and the block can be written again from page 0",
    "at": "11.5.2.7",
-   "state": "older",
+   "state": "tested",
    "why": "",
    "statements": [
     "program_fail_2498",
@@ -9771,8 +9766,7 @@
     "program_fail_5202"
    ],
    "count": {
-    "older": 3,
-    "tested": 5
+    "tested": 8
    }
   },
   {
@@ -9796,9 +9790,8 @@
     "write_answer_2537"
    ],
    "count": {
-    "tested": 2,
-    "no result": 4,
-    "older": 4
+    "tested": 6,
+    "no result": 4
    }
   },
   {
@@ -9820,8 +9813,7 @@
     "ecc_4617"
    ],
    "count": {
-    "tested": 5,
-    "older": 1,
+    "tested": 6,
     "failed": 1,
     "weak": 1
    }
@@ -9850,7 +9842,7 @@
    "name": "nand_cmd",
    "text": "Commands and data for the core dies: sense, program, erase, scheduling",
    "at": "4.4",
-   "state": "older",
+   "state": "tested",
    "why": "",
    "statements": [
     "nand_cmd_694",
@@ -9861,8 +9853,7 @@
     "nand_cmd_699"
    ],
    "count": {
-    "tested": 4,
-    "older": 2
+    "tested": 6
    }
   },
   {
@@ -10070,7 +10061,7 @@
    "name": "admin_erase",
    "text": "Secure Erase of a channel or of zones (0x03), data in buffers included",
    "at": "5.2.4.3, 12.2",
-   "state": "older",
+   "state": "failed",
    "why": "",
    "statements": [
     "admin_erase_1586",
@@ -10085,7 +10076,7 @@
    ],
    "count": {
     "tested": 8,
-    "older": 1
+    "failed": 1
    }
   },
   {
@@ -10194,7 +10185,7 @@
    "name": "mmio",
    "text": "Registers of a channel: capability, control, status, reset, temperature, timers, wear, capacity",
    "at": "5.9.2, Table 16",
-   "state": "older",
+   "state": "tested",
    "why": "",
    "statements": [
     "mmio_2882",
@@ -10214,8 +10205,7 @@
     "mmio_5171"
    ],
    "count": {
-    "tested": 14,
-    "older": 1
+    "tested": 15
    }
   },
   {
@@ -10263,9 +10253,9 @@
     "sideband_2619"
    ],
    "count": {
-    "tested": 3,
-    "no test": 1,
-    "failed": 1
+    "tested": 2,
+    "failed": 2,
+    "no test": 1
    }
   },
   {
@@ -11041,14 +11031,14 @@
    "text": "A page, the unit of every write and of the longest burst, has 4,096 bytes.",
    "kind": "const",
    "source": "table 3, l. 595",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "ok",
     "model": "ok",
     "documents": "ok",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -11096,7 +11086,7 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::one_page",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
@@ -11116,32 +11106,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::one_page",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::one_page",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -11177,14 +11167,14 @@
    "text": "AXI IDs have 14 bits at the host's side of the base die.",
    "kind": "const",
    "source": "table 11, l. 2138",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "ok",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -11211,7 +11201,7 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::same_id",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
@@ -11248,32 +11238,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::same_id",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::same_id",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -12808,14 +12798,14 @@
    "text": "A channel takes 64 writes of 4 KiB at a time; the 65th gets status 0x4.",
    "kind": "const",
    "source": "11.5.2.4, l. 5158; decision W2",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -12842,14 +12832,14 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::limit",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::limit_edge",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
@@ -12867,32 +12857,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::limit",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::limit",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -12900,24 +12890,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::limit_edge",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::limit_edge",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -13909,7 +13899,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link func",
-     "digest": "rtl a8f2e19f bench b0881bb4",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -16047,42 +16037,42 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::fields",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::skipped",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::twice",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::limit",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::late",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::program_fails",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
@@ -16106,32 +16096,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::fields",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::fields",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -16139,32 +16129,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::skipped",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::skipped",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -16172,32 +16162,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::twice",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::twice",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -16205,32 +16195,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::late",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::late",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -16238,32 +16228,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::program_fails",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::program_fails",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -17097,7 +17087,7 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/ucie/adapter/test_ucie_adapter.py::bring_up",
      "value": "",
      "note": "python tb/ucie/adapter/run.py func"
@@ -17121,16 +17111,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::bring_up",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::bring_up",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -17144,7 +17158,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link func",
-     "digest": "rtl a8f2e19f bench b0881bb4",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -20381,14 +20395,14 @@
    "text": "The write path answers only with codes of the table and with 0xD of our own.",
    "kind": "invariant",
    "source": "table 13, l. 2433-2547; decision T5",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -20401,7 +20415,7 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::storm_faults",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
@@ -20412,40 +20426,40 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::storm_faults",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::storm_faults",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=13-14 CASE=storm LONG=4 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -20456,14 +20470,14 @@
    "text": "BRESP is an error exactly when the status is not 0x0.",
    "kind": "invariant",
    "source": "table 13; table 10, l. 2126",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -20476,7 +20490,7 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::fields",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
@@ -20972,23 +20986,23 @@
    "text": "Sixteen modules together carry more than the effective rate of the specification.",
    "kind": "limit",
    "source": "tables 2 and 4, l. 609",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "not stated",
     "bench": "not stated",
     "model": "not stated",
     "documents": "ok",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "results/link_stack.json",
-     "value": "3482.6",
-     "note": "bound at least 3072 GB/s; 2026-12-25 04:59 UTC, the sources have changed since"
+     "value": "3481.1",
+     "note": "bound at least 3072 GB/s"
     },
     {
      "column": "documents",
@@ -26628,14 +26642,14 @@
    "text": "Writing: units under way, planes that program or erase at a time.",
    "kind": "code",
    "source": "plan 3.5",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "ok",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -26683,14 +26697,14 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::limits",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/hbf_wr/test_hbf_wr.py::limits_moving",
      "value": "",
      "note": "SEED=1 python tb/hbf_wr/run.py write"
@@ -26708,24 +26722,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::limits",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::limits",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -26733,24 +26747,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::limits_moving",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::limits_moving",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -29176,14 +29190,14 @@
    "text": "The first flit after a start has number 1. 0 is not a number.",
    "kind": "const",
    "source": "UCIe, retry; written from memory; review 3.1",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -29196,7 +29210,7 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/ucie/adapter/test_ucie_adapter.py::number_zero",
      "value": "",
      "note": "python tb/ucie/adapter/run.py func"
@@ -29209,16 +29223,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::number_zero",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::number_zero",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -29485,14 +29523,14 @@
    "text": "When nothing is acknowledged for 375 cycles, the flits on the way are sent again. One reason starts one repeat.",
    "kind": "const",
    "source": "decision of the adapter; review 3.7",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -29519,14 +29557,14 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/ucie/adapter/test_review_adapter.py::timer_starts_once",
      "value": "",
      "note": "python tb/ucie/adapter/run.py func"
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/ucie/adapter/test_ucie_adapter.py::last_flits",
      "value": "",
      "note": "python tb/ucie/adapter/run.py func"
@@ -29539,16 +29577,40 @@
    "id": "test/tb/ucie/adapter/test_review_adapter.py::timer_starts_once",
    "type": "test",
    "name": "tb/ucie/adapter/test_review_adapter.py::timer_starts_once",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -29556,16 +29618,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::last_flits",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::last_flits",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -29755,14 +29841,14 @@
    "text": "An acknowledgement never names flit 0.",
    "kind": "invariant",
    "source": "UCIe, retry; review 3.1",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -29775,14 +29861,14 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/ucie/adapter/test_ucie_adapter.py::number_zero",
      "value": "",
      "note": "python tb/ucie/adapter/run.py func"
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/ucie/adapter/test_ucie_adapter.py::false_numbers",
      "value": "",
      "note": "python tb/ucie/adapter/run.py func"
@@ -29793,16 +29879,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::false_numbers",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::false_numbers",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -29813,14 +29923,14 @@
    "text": "The receiver never waits for flit 0 and never reports it as the last good one.",
    "kind": "invariant",
    "source": "UCIe, retry; review 3.1",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -29833,7 +29943,7 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/ucie/adapter/test_ucie_adapter.py::number_zero",
      "value": "",
      "note": "python tb/ucie/adapter/run.py func"
@@ -29847,14 +29957,14 @@
    "text": "When the time limit has started a repeat, it counts from 0 again.",
    "kind": "invariant",
    "source": "review 3.7",
-   "state": "older",
+   "state": "ok",
    "cells": {
     "RTL": "ok",
     "bench": "not stated",
     "model": "not stated",
     "documents": "not stated",
     "layout": "not stated",
-    "test result": "older"
+    "test result": "ok"
    },
    "holes": [],
    "places": [
@@ -29867,7 +29977,7 @@
     },
     {
      "column": "test result",
-     "state": "older",
+     "state": "ok",
      "place": "tb/ucie/adapter/test_review_adapter.py::timer_starts_once",
      "value": "",
      "note": "python tb/ucie/adapter/run.py func"
@@ -31883,7 +31993,7 @@
    "text": "A write address that is not a multiple of 64 bytes gets 0x3, and nothing of it is kept.",
    "line": 546,
    "section": "3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -31905,7 +32015,7 @@
    "text": "One burst of 64 beats on a 4 KiB boundary writes one page.",
    "line": 546,
    "section": "3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -32273,7 +32383,7 @@
    "text": "The adapter carries one 256-byte flit per 1 GHz cycle and direction without gaps: 256 GB/s raw per channel.",
    "line": 585,
    "section": "4.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -32288,16 +32398,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::gapless",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::gapless",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -32387,7 +32521,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link bw",
-     "digest": "none",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -32499,24 +32633,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::port_blocked",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::port_blocked",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -32527,7 +32661,7 @@
    "text": "Bursts of every length make up a page, also when its pieces come over several ports.",
    "line": 612,
    "section": "4.2",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -32548,24 +32682,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::all_planes",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::all_planes",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -32573,32 +32707,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::singles",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::singles",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -32606,40 +32740,40 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::storm_plain",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::storm_plain",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=13-14 CASE=storm LONG=4 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -32698,7 +32832,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link func",
-     "digest": "rtl a8f2e19f bench b0881bb4",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -32987,7 +33121,7 @@
    "text": "What is written into the array is the code word of the host's data, so what the write path encodes the read path can decode.",
    "line": 695,
    "section": "4.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "The bench of the write path has an encoder of its own (tb/hbf_wr/ref_wr.py), so encoder and decoder do not only agree with each other.",
@@ -33089,7 +33223,7 @@
    "text": "Not more planes program or erase at the same time than the registers allow.",
    "line": 698,
    "section": "4.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -33208,7 +33342,7 @@
    "text": "A program or erase that the core die reports as failed is noticed and answered: 0x7 for the page, 0x6 for the pages behind it, another block with the next page 0.",
    "line": 699,
    "section": "4.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -33226,32 +33360,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::erase_fails",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::erase_fails",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -33722,7 +33856,7 @@
    "text": "A dead link is reported on both dies and stays reported; a reset brings it back without leftovers.",
    "line": 971,
    "section": "5.1.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -33737,16 +33871,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::link_error",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::link_error",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -33762,16 +33920,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::partner_reset",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::partner_reset",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -33827,7 +34009,7 @@
    "text": "Each side advertises the streaming protocol with flit format 6; a partner without it ends in a link error.",
    "line": 995,
    "section": "5.1.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -33841,16 +34023,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::no_answer",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::no_answer",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -33882,7 +34088,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link func",
-     "digest": "rtl a8f2e19f bench b0881bb4",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -33896,7 +34102,7 @@
    "text": "Data transfer is reliable: damaged, lost and doubled flits are repeated, everything arrives once and in order.",
    "line": 999,
    "section": "5.1.1",
-   "state": "older",
+   "state": "failed",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -33917,16 +34123,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::damage_long",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::damage_long",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -33934,16 +34164,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::lost_flits",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::lost_flits",
-   "state": "older",
-   "note": "python tb/ucie/adapter/run.py func",
+   "state": "failed",
+   "note": "SEED=6 python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -33951,16 +34205,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::doubled_flits",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::doubled_flits",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -33968,16 +34246,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::all_errors",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::all_errors",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -33991,7 +34293,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link func",
-     "digest": "rtl a8f2e19f bench b0881bb4",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -34024,7 +34326,7 @@
    "text": "Both sides exchange their parameters independently; lost messages are repeated, and no answer at all ends in a link error.",
    "line": 1004,
    "section": "5.1.1",
-   "state": "older",
+   "state": "failed",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -34041,40 +34343,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::sideband_losses",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::sideband_losses",
-   "state": "older",
-   "note": "python tb/ucie/adapter/run.py func",
+   "state": "failed",
+   "note": "SEED=4 python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "SEED=1 python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "SEED=2 python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "SEED=3 python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -34082,16 +34384,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::garbled_capabilities",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::garbled_capabilities",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -34117,7 +34443,7 @@
    "text": "The adapter fills in the header and a CRC for each 128 bytes; the protocol layer gets its flit unchanged.",
    "line": 1014,
    "section": "5.1.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -34135,16 +34461,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::every_bit",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::every_bit",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -34152,16 +34502,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::reference",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::reference",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -34195,7 +34569,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link func",
-     "digest": "rtl a8f2e19f bench b0881bb4",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -34501,7 +34875,7 @@
    "text": "AWUSER[2] set in a flash write is accepted (decision W6).",
    "line": 1414,
    "section": "5.2.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -34689,7 +35063,7 @@
    "text": "Commands with the same ID are answered in order, others may overtake them.",
    "line": 1461,
    "section": "5.2.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -34707,32 +35081,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::one_id",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::one_id",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -36457,7 +36831,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link func",
-     "digest": "rtl a8f2e19f bench b0881bb4",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -36997,7 +37371,7 @@
    "text": "0x0 comes only after the data have been written to the core die.",
    "line": 2269,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37023,7 +37397,7 @@
    "text": "The pieces of many pages may come mixed.",
    "line": 2270,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37042,7 +37416,7 @@
    "text": "64 single writes of 64 bytes, in any order, write one page.",
    "line": 2270,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37083,7 +37457,7 @@
    "text": "Nothing goes to the core die before all 4 KiB of a page are there.",
    "line": 2270,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37104,7 +37478,7 @@
    "text": "Page 0 begins the block again and erases it by itself.",
    "line": 2274,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37123,40 +37497,40 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::rounds",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::rounds",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=last_page|rounds python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -37192,7 +37566,7 @@
    "text": "A page that is not complete in time gets 0x5, and all its commands get this answer.",
    "line": 2276,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37211,40 +37585,40 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::storm_settings",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::storm_settings",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=11-12 CASE=storm_settings LONG=4 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=13-14 CASE=storm LONG=4 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -37255,7 +37629,7 @@
    "text": "The time counts from the first piece of the page; the answer comes neither too early nor much too late.",
    "line": 2276,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37274,24 +37648,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::late_long",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::late_long",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -37302,7 +37676,7 @@
    "text": "0 means no limit (decision R6).",
    "line": 2277,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37340,7 +37714,7 @@
    "text": "A page that is complete never runs into the time limit, however long it waits for its plane.",
    "line": 2278,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37361,7 +37735,7 @@
    "text": "The host can set a lower maximum (WRCFG.MAX_UNITS).",
    "line": 2280,
    "section": "5.3.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37379,24 +37753,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::limit_small",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::limit_small",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -37407,7 +37781,7 @@
    "text": "The pages of a block are programmed one after the other without a gap.",
    "line": 2285,
    "section": "5.3.2",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37425,32 +37799,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::chain",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::chain",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -37461,7 +37835,7 @@
    "text": "The rules hold up to the end of a block of 1,024 pages: page 1,023 is the last one, then only page 0 is accepted.",
    "line": 2285,
    "section": "5.3.2",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "Since 14:39 UTC the write path has also passed at product size on the present circuit, but its tests write only the first pages of a block (chain: 8, storm_few_blocks: some dozens); higher page numbers come only in writes that are refused. Blocks of 1,024 pages are written to the end only in the block table alone (page_0_refused in the layout variant, 7,188 pages). An error in the upper bits of the page number in the write path would not be noticed.",
@@ -37513,32 +37887,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::last_page",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::last_page",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=last_page|rounds python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -37891,32 +38265,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::look",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::look",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -37969,7 +38343,7 @@
    "text": "A read of a piece that is still missing gets 0xA, decided for every 64 bytes.",
    "line": 2309,
    "section": "5.3.3",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -37994,24 +38368,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::warm_reset",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::warm_reset",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -38524,7 +38898,7 @@
    "text": "0x1 for an address behind the capacity.",
    "line": 2437,
    "section": "5.5",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -38544,7 +38918,7 @@
    "text": "A piece that waits already gets 0x2.",
    "line": 2442,
    "section": "5.5",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -38564,7 +38938,7 @@
    "text": "A refused write leaves the data that are there unharmed.",
    "line": 2445,
    "section": "5.5",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -38586,7 +38960,7 @@
    "text": "Commands that are refused are answered in their turn, too.",
    "line": 2447,
    "section": "5.5",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -38606,7 +38980,7 @@
    "text": "A burst over the end of its page, or of more than 64 beats, gets 0x3, and nothing of it is kept.",
    "line": 2447,
    "section": "5.5",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -38629,7 +39003,7 @@
    "text": "So many units may wait in a channel; the first piece of one more gets 0x4.",
    "line": 2452,
    "section": "5.5",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -38675,7 +39049,7 @@
    "text": "Later pages of the block that wait behind the page that was too late get 0x6 with information 1 (decision W2).",
    "line": 2477,
    "section": "5.5",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -38757,7 +39131,7 @@
    "text": "When a program fails all commands of the page get 0x7.",
    "line": 2498,
    "section": "5.6",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -38827,7 +39201,7 @@
    "text": "The host starts again with page 0, and the block then lies on another physical block.",
    "line": 2509,
    "section": "5.6",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -38865,32 +39239,32 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::gone_block",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::gone_block",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -39068,24 +39442,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::severe",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::severe",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -39222,7 +39596,7 @@
    "text": "Register packets and messages of the adapter share the wire: none gets lost, none is made up, all credits come back.",
    "line": 2598,
    "section": "5.6",
-   "state": "tested",
+   "state": "failed",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -39260,16 +39634,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::foreign_packets",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::foreign_packets",
-   "state": "older",
-   "note": "python tb/ucie/adapter/run.py func",
+   "state": "failed",
+   "note": "SEED=1 python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "failed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "failed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "failed",
+     "today": true
     }
    ]
   },
@@ -39756,7 +40154,7 @@
    "text": "Commands beyond the 992 that the channel can keep get 0x4, and those that wait are not disturbed (own limit; a host within MOCS = 256 never gets there).",
    "line": 2954,
    "section": "5.9.2",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -39772,24 +40170,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::many_commands",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::many_commands",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -40076,24 +40474,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::stopped",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::stopped",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -40833,7 +41231,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link func",
-     "digest": "rtl a8f2e19f bench b0881bb4",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -40850,7 +41248,7 @@
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py link func",
-     "digest": "rtl a8f2e19f bench b0881bb4",
+     "digest": "rtl a8f2e19f bench 6c2c1677",
      "date": "",
      "verdict": "passed",
      "today": false
@@ -42349,7 +42747,7 @@
    "text": "A page that has been written gets 0x2.",
    "line": 5145,
    "section": "11.5.1.1",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -42389,7 +42787,7 @@
    "text": "At the limit further pieces of the units that wait are still taken.",
    "line": 5164,
    "section": "11.5.1.3",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -42429,7 +42827,7 @@
    "text": "As soon as one unit has been answered a new one is taken.",
    "line": 5167,
    "section": "11.5.1.3",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -42449,7 +42847,7 @@
    "text": "The time to collect the 64 beats of a page has an effect: a page that is not complete in time gets 0x5 and does not block the others.",
    "line": 5171,
    "section": "11.5.1.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -42468,7 +42866,7 @@
    "text": "After 0x5 the host can send the whole page again and gets 0x0.",
    "line": 5174,
    "section": "11.5.1.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -42487,7 +42885,7 @@
    "text": "Other blocks are not harmed by a failure.",
    "line": 5177,
    "section": "11.5.1.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -42509,7 +42907,7 @@
    "text": "Several blocks can be written at the same time, each in its own order.",
    "line": 5177,
    "section": "11.5.1.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -42525,24 +42923,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::at_once",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::at_once",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -42553,7 +42951,7 @@
    "text": "The next page is accepted while the one before it still waits or is being programmed.",
    "line": 5178,
    "section": "11.5.1.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -42571,7 +42969,7 @@
    "text": "After 0x6 with information 1 the host sends the missing page and then the refused pages again, and the block goes on where it stood.",
    "line": 5181,
    "section": "11.5.1.4",
-   "state": "older",
+   "state": "tested",
    "verdict": "tested",
    "missing_test": "",
    "why": "",
@@ -42611,24 +43009,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::no_block_now",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::no_block_now",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -42802,7 +43200,7 @@
    "text": "After it no old data come from the read buffers or the write path of the base die.",
    "line": 5268,
    "section": "11.5.2.2",
-   "state": "older",
+   "state": "failed",
    "verdict": "tested",
    "missing_test": "",
    "why": "Errata, decision 3.",
@@ -42822,40 +43220,40 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::storm_worn",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::storm_worn",
-   "state": "older",
-   "note": "SEED=1 python tb/hbf_wr/run.py write",
+   "state": "failed",
+   "note": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
-     "verdict": "passed",
-     "today": false
+     "verdict": "failed",
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=13-14 CASE=storm LONG=4 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -42898,40 +43296,40 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::storm_reads",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::storm_reads",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1-2 CASE=one_page|gone_block|singles|chain|rounds|fields|twice|skipped|limit$|late$|program_fails|erase_fails|given_up|taken_away|same_id|one_id|look$|storm python tb/hbf_wr/run.py write PL_LG=7 BLK_LG=10 LB_W=6 STAGES=4",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=13-14 CASE=storm LONG=4 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -43359,24 +43757,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::lend_busy",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::lend_busy",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -43384,24 +43782,24 @@
    "id": "test/tb/hbf_wr/test_hbf_wr.py::jobs",
    "type": "test",
    "name": "tb/hbf_wr/test_hbf_wr.py::jobs",
-   "state": "older",
+   "state": "ok",
    "note": "SEED=1 python tb/hbf_wr/run.py write",
    "rows": [
     {
      "file": "results/hbf_wr_tests.json",
      "command": "SEED=1 python tb/hbf_wr/run.py write",
-     "digest": "d411dc9a",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/hbf_wr_tests.json",
      "command": "python tb/hbf_wr/run.py write PL_LG=4 BLK_LG=3 LB_W=3",
-     "digest": "b4546325",
+     "digest": "272892b6",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -43695,16 +44093,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::data_as_message",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::data_as_message",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -43712,16 +44134,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::sideband_bits",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::sideband_bits",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -43816,16 +44262,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::old_answer",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::old_answer",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -43833,40 +44303,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::late_answer",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::late_answer",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "SEED=1 python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "SEED=2 python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "SEED=3 python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -43874,16 +44344,40 @@
    "id": "test/tb/ucie/adapter/test_review_adapter.py::lost_request",
    "type": "test",
    "name": "tb/ucie/adapter/test_review_adapter.py::lost_request",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -43891,40 +44385,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::retrain_and_losses",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::retrain_and_losses",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "SEED=1 python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "SEED=2 python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     },
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "SEED=3 python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
     }
    ]
   },
@@ -43978,16 +44472,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::vendor_message_lost",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::vendor_message_lost",
-   "state": "older",
+   "state": "ok",
    "note": "python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },
@@ -44012,16 +44530,40 @@
    "id": "test/tb/ucie/adapter/test_ucie_adapter.py::nak_at_the_time_out",
    "type": "test",
    "name": "tb/ucie/adapter/test_ucie_adapter.py::nak_at_the_time_out",
-   "state": "older",
-   "note": "python tb/ucie/adapter/run.py func",
+   "state": "failed",
+   "note": "SEED=2 python tb/ucie/adapter/run.py func",
    "rows": [
     {
      "file": "results/ucie_adapter_tests.json",
      "command": "python tb/ucie/adapter/run.py func",
-     "digest": "rtl a8f2e19f bench 64cfccb1",
+     "digest": "rtl a8f2e19f bench a247def7",
      "date": "",
      "verdict": "passed",
-     "today": false
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=1 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=2 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "failed",
+     "today": true
+    },
+    {
+     "file": "results/ucie_adapter_tests.json",
+     "command": "SEED=3 python tb/ucie/adapter/run.py func",
+     "digest": "rtl a8f2e19f bench a247def7",
+     "date": "",
+     "verdict": "passed",
+     "today": true
     }
    ]
   },

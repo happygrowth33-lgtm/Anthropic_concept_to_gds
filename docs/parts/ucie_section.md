@@ -10,7 +10,7 @@ The adapter stands between the protocol layer and the PHY. It makes sure that ev
 - **Speed.** The two adapters add 3 cycles to the delay from one die to the other. One flit gets through in every cycle as long as PHY and wires take no more than 24 cycles one way. Beyond that, the buffer of 64 flits is too small.
 - **How often.** At a bit error rate of 10⁻¹⁵, a module has to repeat flits about once every 8 minutes in each direction (calculated).
 
-**Tests.** {{tests.adapter}} tests pass: {{tests.func}} with two adapters facing each other, {{tests.link_func}} with the protocol layer on top, {{tests.link_bw}} for the speed. They damage, lose and double flits, and reset or retrain the link at any moment. The tests found {{bugs.adapter}} planted faults.
+**Tests.** {{tests.adapter}} tests pass: {{tests.func}} with two adapters facing each other, {{tests.link_func}} with the protocol layer on top, {{tests.link_bw}} for the speed. They damage, lose and double flits, and reset or retrain the link at any moment. The tests found {{bugs.adapter}} planted faults. With other random start values of the registers (`SEED=1` to `7`), one or two of the 45 fail in each run (repeat of 2 January 2027); the cause is being looked for, see [HANDOVER.md](../HANDOVER.md), section 6.
 
 **Area and clock.** After synthesis for 7 nm, without wires, an adapter takes {{adapter.area}} and reaches {{adapter.clock}} in the typical corner. The buffer for repeats, a RAM of {{adapter.ram}}, comes on top.
 

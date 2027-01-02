@@ -12,8 +12,8 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `stack_rate_low` | const | 0.384 TB/s: A stack in speed grade 1 (8 GT/s) carries 0.384 TB/s. | - | - | ok | ok | - | - |
 | `stack_rate_mid` | const | 1.536 TB/s: A stack in speed grade 2 (16 GT/s) carries 1.536 TB/s. | - | - | ok | ok | - | - |
 | `stack_bytes` | const | 0x8000000000 bytes: A stack holds 512 GiB. | ok | ok | ok | ok | - | - |
-| `page_bytes` | const | 4096 bytes: A page, the unit of every write and of the longest burst, has 4,096 bytes. | ok | ok | ok | ok | - | older |
-| `id_bits` | const | 14 : AXI IDs have 14 bits at the host's side of the base die. | ok | ok | - | - | - | older |
+| `page_bytes` | const | 4096 bytes: A page, the unit of every write and of the longest burst, has 4,096 bytes. | ok | ok | ok | ok | - | ok |
+| `id_bits` | const | 14 : AXI IDs have 14 bits at the host's side of the base die. | ok | ok | - | - | - | ok |
 | `address_bits` | const | 36 : AXI addresses have 36 bits. | ok | - | - | - | - | - |
 | `user_bits` | const | 9 : All AXI user signals have 9 bits. | ok | - | - | - | - | - |
 | `resp_bits` | const | 3 : RRESP and BRESP have 3 bits. | ok | - | - | - | - | - |
@@ -24,7 +24,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `zone_blocks` | const | 2 : A zone has two blocks of every plane, 1 GiB. | ok | - | - | - | - | - |
 | `zones` | const | 32 : A channel has 32 zones, one for each bit of the bitmap of a Secure Erase. | ok | - | - | - | - | ok |
 | `page_address_bits` | const | 23 : A page of a channel has a number of 23 bits: page of the block, block, plane. | ok | - | - | - | - | older |
-| `pending_units` | const | 64 : A channel takes 64 writes of 4 KiB at a time; the 65th gets status 0x4. | ok | - | - | - | - | older |
+| `pending_units` | const | 64 : A channel takes 64 writes of 4 KiB at a time; the 65th gets status 0x4. | ok | - | - | - | - | ok |
 | `nand_read_time` | const | 2000 ns: The base configuration reads a page of the array in 2 us (assumption). | - | ok | - | ok | - | - |
 | `nand_program_time` | const | 75,000 ns: A page is programmed in 75 us (assumption). | - | ok | - | ok | - | not run |
 | `nand_erase_time` | const | 3,000,000 ns: A block is erased in 3 ms (assumption). | - | ok | - | ok | - | - |
@@ -101,8 +101,8 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `flush_ends_empty` | invariant | A flush shows no answers, and it ends only when none from before is left. | ok | - | - | - | - | ok |
 | `read_status_known` | invariant | The read path answers only with codes of the table; 0x2 comes from hbf_route alone. | ok | - | - | - | - | ok |
 | `read_error_response` | invariant | RRESP is an error exactly when the status is neither 0x0 nor 0x5. | ok | - | - | - | - | ok |
-| `write_status_known` | invariant | The write path answers only with codes of the table and with 0xD of our own. | ok | - | - | - | - | older |
-| `write_error_response` | invariant | BRESP is an error exactly when the status is not 0x0. | ok | - | - | - | - | older |
+| `write_status_known` | invariant | The write path answers only with codes of the table and with 0xD of our own. | ok | - | - | - | - | ok |
+| `write_error_response` | invariant | BRESP is an error exactly when the status is not 0x0. | ok | - | - | - | - | ok |
 | `severe_from_stt` | invariant | At the severe threshold the channel is closed two cycles later. | ok | - | - | - | - | ok |
 | `shutdown_at_the_limit` | invariant | At the temperature of THCFG.SHUT the channel shuts down two cycles later. | ok | - | - | - | - | ok |
 | `shutdown_is_final` | invariant | Only a reset ends a shutdown; until then the channel stays closed. | ok | - | - | - | - | ok |
@@ -113,7 +113,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `reads_at_full_rate` | limit | A complete channel reads pages as fast as the link of speed grade 3 may. | - | - | ok | ok | - | older |
 | `reads_beside_registers` | limit | Reads of registers and logs do not slow the flash down. | - | - | - | ok | - | older |
 | `reads_at_3us` | limit | With a read time of 3 us the planes set the rate, and the circuit takes nothing away from it. | - | - | **differs** | **differs** | - | older |
-| `stack_rate_over_the_link` | limit | Sixteen modules together carry more than the effective rate of the specification. | - | - | - | ok | - | older |
+| `stack_rate_over_the_link` | limit | Sixteen modules together carry more than the effective rate of the specification. | - | - | - | ok | - | ok |
 | `die_through_the_link` | limit | The whole die gives a channel's full rate through its real link. | - | - | - | - | - | older |
 | `lost_bits` | limit | At a raw error rate of 7.5 x 10^-5 per cell, fewer than one bit in 10^16 is lost. | - | - | - | - | - | not run |
 | `heat_control_holds` | limit | With the values after a reset, the heat control brings the hottest flash back below 85 C and keeps it there, at full demand. | - | - | - | ok | - | ok |
@@ -175,7 +175,7 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 | `reg_rdcfg` | code | Reading: retries and the advice to refresh. | ok | ok | - | - | - | ok |
 | `reg_blkcfg` | code | Blocks: rewrite beside the old data, limit of lost pages. | ok | ok | - | - | - | ok |
 | `reg_rdlim` | code | Reads of a block after which it should be refreshed. | ok | ok | - | - | - | ok |
-| `reg_wrcfg` | code | Writing: units under way, planes that program or erase at a time. | ok | ok | - | - | - | older |
+| `reg_wrcfg` | code | Writing: units under way, planes that program or erase at a time. | ok | ok | - | - | - | ok |
 | `reg_thcfg` | code | Heat control: both parts of the controller and the temperature of the shutdown. | ok | ok | - | - | - | ok |
 | `reg_thper` | code | Cycles between two steps of the heat control. Every value is taken: 0 counts as 1, and below 40 one step follows right behind the other. | ok | ok | - | - | - | ok |
 | `reg_thgap` | code | Heat control: smallest and largest gap between two senses. | ok | ok | - | - | - | ok |
@@ -217,18 +217,18 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 |---|---|---|---|---|---|---|---|---|
 | `flit_bytes` | const | 256 bytes: A flit has 256 bytes. | ok | - | - | - | - | - |
 | `flit_payload` | const | 250 bytes: 250 bytes of a flit belong to the protocol layer: 256 without 2 of header and twice 2 of CRC. | ok | - | - | - | - | - |
-| `first_number` | const | 1 : The first flit after a start has number 1. 0 is not a number. | ok | - | - | - | - | older |
+| `first_number` | const | 1 : The first flit after a start has number 1. 0 is not a number. | ok | - | - | - | - | ok |
 | `last_number` | const | 255 : Behind number 255 comes number 1 again. | ok | ok | - | - | - | - |
 | `flits_under_way` | const | 127 : At most 127 flits are on the way without an acknowledgement, less than half of the numbers. | ok | ok | - | - | - | - |
 | `crc_polynomial` | const | 32773 : The CRC of a flit is x^16 + x^15 + x^2 + 1 with a start value of 0. | ok | ok | - | - | - | - |
 | `retry_places` | const | 64 : The retry buffer keeps 64 flits. | ok | ok | - | - | - | ok |
 | `acknowledge_flits` | const | 8 : An acknowledgement goes out after 8 good flits at the latest. | ok | ok | - | - | - | - |
-| `replay_time` | const | 375 cycles: When nothing is acknowledged for 375 cycles, the flits on the way are sent again. One reason starts one repeat. | ok | - | - | - | - | older |
+| `replay_time` | const | 375 cycles: When nothing is acknowledged for 375 cycles, the flits on the way are sent again. One reason starts one repeat. | ok | - | - | - | - | ok |
 | `flit_kind` | code | What the number in the header of a flit says. | ok | ok | - | - | - | - |
 | `link_given_up` | code | Why the adapter has given up the link. | ok | ok | - | - | - | - |
-| `ack_never_zero` | invariant | An acknowledgement never names flit 0. | ok | - | - | - | - | older |
-| `number_never_zero` | invariant | The receiver never waits for flit 0 and never reports it as the last good one. | ok | - | - | - | - | older |
-| `timer_starts_again` | invariant | When the time limit has started a repeat, it counts from 0 again. | ok | - | - | - | - | older |
+| `ack_never_zero` | invariant | An acknowledgement never names flit 0. | ok | - | - | - | - | ok |
+| `number_never_zero` | invariant | The receiver never waits for flit 0 and never reports it as the last good one. | ok | - | - | - | - | ok |
+| `timer_starts_again` | invariant | When the time limit has started a repeat, it counts from 0 again. | ok | - | - | - | - | ok |
 | `planted_faults_adapter` | limit | The bench of the UCIe adapter finds every fault that was planted in it. | - | - | - | - | - | older |
 | `link_starts_every_time` | limit | Every one of the 16 channels gets its link after power-up and after BUCR type 01, whichever end sends its first flit first. | - | - | - | - | - | **differs** |
 
@@ -323,13 +323,9 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `channel_rate` tb/hbf_top/test_hbf_rate.py::rates (CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4)
 - `channel_rate` tb/hbf_die/test_die_stack.py::test_stack (python tb/hbf_die/run.py npu NCH=16)
 - `stack_rate` tb/hbf_die/test_die_stack.py::test_stack (python tb/hbf_die/run.py npu NCH=16)
-- `page_bytes` tb/hbf_wr/test_hbf_wr.py::one_page (SEED=1 python tb/hbf_wr/run.py write)
-- `id_bits` tb/hbf_wr/test_hbf_wr.py::same_id (SEED=1 python tb/hbf_wr/run.py write)
 - `planes` tb/hbf_top/test_hbf_rate.py::rates (CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4)
 - `spare_blocks` tb/hbf_top/test_hbf_top.py::no_spares_left (CASE=no_spares_left python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
 - `page_address_bits` tb/hbf_top/test_hbf_top.py::weights (CASE=weights python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
-- `pending_units` tb/hbf_wr/test_hbf_wr.py::limit (SEED=1 python tb/hbf_wr/run.py write)
-- `pending_units` tb/hbf_wr/test_hbf_wr.py::limit_edge (SEED=1 python tb/hbf_wr/run.py write)
 - `nand_program_time` tb/hbf_wr/test_wr_rate.py::program (no stored result has it)
 - `ecc_corrects` tb/hbf_ecc/test_ecc.py::test_random_1_to_6 (no stored result has it)
 - `ecc_corrects` tb/hbf_ecc/test_ecc.py::test_seven (no stored result has it)
@@ -338,28 +334,18 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `writes_under_way` tb/link/test_link.py::page_in_single_writes (python tb/ucie/adapter/run.py link func)
 - `writes_under_way` tb/hbf_die/test_die_link.py::test_link_single_writes (python tb/hbf_die/run.py npu NCH=2)
 - `read_status` tb/hbf_top/test_hbf_top.py::read_codes (CASE=read_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
-- `write_status` tb/hbf_wr/test_hbf_wr.py::fields (SEED=1 python tb/hbf_wr/run.py write)
-- `write_status` tb/hbf_wr/test_hbf_wr.py::skipped (SEED=1 python tb/hbf_wr/run.py write)
-- `write_status` tb/hbf_wr/test_hbf_wr.py::twice (SEED=1 python tb/hbf_wr/run.py write)
-- `write_status` tb/hbf_wr/test_hbf_wr.py::limit (SEED=1 python tb/hbf_wr/run.py write)
-- `write_status` tb/hbf_wr/test_hbf_wr.py::late (SEED=1 python tb/hbf_wr/run.py write)
-- `write_status` tb/hbf_wr/test_hbf_wr.py::program_fails (SEED=1 python tb/hbf_wr/run.py write)
 - `write_status` tb/hbf_top/test_hbf_top.py::write_codes (CASE=write_codes python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
-- `fdi_state` tb/ucie/adapter/test_ucie_adapter.py::bring_up (python tb/ucie/adapter/run.py func)
 - `fdi_state` tb/link/test_link.py::link_lost (python tb/ucie/adapter/run.py link func)
 - `start_kind` tb/hbf_top/test_hbf_top.py::first_start (CASE=first_start python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
 - `table_event` tb/hbf_boot/test_hbf_boot.py::damage (no stored result has it)
 - `table_event` tb/hbf_boot/test_hbf_boot.py::silent (no stored result has it)
 - `heat_stage` tb/hbf_top/test_hbf_top.py::heat (CASE=heat python tb/hbf_top/run.py top PL_LG=4 BLK_LG=4 LB_W=3 STAGES=4)
-- `write_status_known` tb/hbf_wr/test_hbf_wr.py::storm_faults (SEED=1 python tb/hbf_wr/run.py write)
-- `write_error_response` tb/hbf_wr/test_hbf_wr.py::fields (SEED=1 python tb/hbf_wr/run.py write)
 - `cattrip_with_severe` tb/hbf_boot/test_hbf_boot.py::cattrip_stays (no stored result has it)
 - `reads_at_full_rate` results/hbf_top_rates.json: 192 (bound at least 190.08 GB/s; an earlier run, the sources have changed since)
 - `reads_at_full_rate` tb/hbf_top/test_hbf_rate.py::rates (CASE=rates python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4)
 - `reads_beside_registers` results/hbf_top_rates.json: 191.9 (bound at least 190.08 GB/s; an earlier run, the sources have changed since)
 - `reads_beside_registers` tb/hbf_top/test_hbf_rate.py::beside_registers (CASE=beside_registers python tb/hbf_top/run.py rate PL_LG=7 BLK_LG=10 LB_W=2 STAGES=4)
 - `reads_at_3us` results/hbf_read_bandwidth.json: 174.4 (bound at least 173 GB/s; the file was changed after the run that results/index.toml describes)
-- `stack_rate_over_the_link` results/link_stack.json: 3482.6 (bound at least 3072 GB/s; 2026-12-25 04:59 UTC, the sources have changed since)
 - `die_through_the_link` tb/hbf_die/test_die_link.py::test_link_rate (python tb/hbf_die/run.py npu NCH=2)
 - `lost_bits` tb/hbf_ecc/test_ecc_stat.py::test_stat (no stored result has it)
 - `ready_with_silent_planes` tb/hbf_boot/test_hbf_boot.py::silent_times (no stored result has it)
@@ -484,18 +470,9 @@ Written by `rules/check.py`. What the words mean stands at the top of that file,
 - `planted_faults_boot` results/hbf_boot_mutants.json: 1 (copies on silent planes not outnumbered, bound at least 1; the record does not say on which circuits it was made)
 - `planted_faults_boot` results/hbf_boot_mutants.json: 1 (no copy before run with a silent plane, bound at least 1; the record does not say on which circuits it was made)
 - `planted_faults_boot` results/hbf_boot_mutants.json: 1 (cold start forgotten by a reset, bound at least 1; the record does not say on which circuits it was made)
-- `reg_wrcfg` tb/hbf_wr/test_hbf_wr.py::limits (SEED=1 python tb/hbf_wr/run.py write)
-- `reg_wrcfg` tb/hbf_wr/test_hbf_wr.py::limits_moving (SEED=1 python tb/hbf_wr/run.py write)
 - `reg_channels` tb/hbf_die/host.py (0x24C is not in the table AON)
 - `reg_channels` tb/hbf_die/host.py (0x250 is not in the table AON)
 - `reg_channels` tb/hbf_die/host.py (0x258 is not in the table AON)
-- `first_number` tb/ucie/adapter/test_ucie_adapter.py::number_zero (python tb/ucie/adapter/run.py func)
-- `replay_time` tb/ucie/adapter/test_review_adapter.py::timer_starts_once (python tb/ucie/adapter/run.py func)
-- `replay_time` tb/ucie/adapter/test_ucie_adapter.py::last_flits (python tb/ucie/adapter/run.py func)
-- `ack_never_zero` tb/ucie/adapter/test_ucie_adapter.py::number_zero (python tb/ucie/adapter/run.py func)
-- `ack_never_zero` tb/ucie/adapter/test_ucie_adapter.py::false_numbers (python tb/ucie/adapter/run.py func)
-- `number_never_zero` tb/ucie/adapter/test_ucie_adapter.py::number_zero (python tb/ucie/adapter/run.py func)
-- `timer_starts_again` tb/ucie/adapter/test_review_adapter.py::timer_starts_once (python tb/ucie/adapter/run.py func)
 - `planted_faults_adapter` results/ucie_adapter_mutants.json: 91 (bound 91; made with earlier circuits or tests)
 - `link_starts_every_time` tb/hbf_die/test_die_link.py::test_link_start (python tb/hbf_die/run.py npu NCH=2)
 - `planted_faults_attention` results/attn_mutants.json: 36 (bound 36; the record does not say on which circuits it was made)
