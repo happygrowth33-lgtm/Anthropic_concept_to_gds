@@ -38,6 +38,8 @@ module tb_shell #(
     int          to4k = 0, high = 0;                            // bursts that end at a border of 4 KiB; bursts above 2 GiB
     wire         busy  = dut.u_copy.busy;
     wire         quiet = dut.quiet;
+    int          c_busy = 0;                                    // cycles with a run under way
+    always_ff @(posedge clk) c_busy <= c_busy + int'(busy);
 
     logic [127:0] mem [NB], gold [NB];
 

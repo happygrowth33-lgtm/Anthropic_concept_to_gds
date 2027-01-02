@@ -1,7 +1,10 @@
 /* Device-tree overlay of the shell's trial image.
  *
  * fpga_full    the image itself; the kernel loads it when the overlay is put in
- * xs_afi       memory port HP0 of the processor: 128 bits towards the logic, reads and writes. An image loaded before may have left another width.
+ * xs_afi       widths of two ports towards the logic; an image loaded before may have left others. <4 0>, <5 0>: memory port HP0, reads and writes, 128 bits.
+ *              <14 0xa00>: register port HPM0 (bits 9:8) and its neighbour HPM1 (bits 11:10), 128 bits each: 0 = 32, 1 = 64, 2 = 128 bits. The applications of
+ *              Xilinx for this board write <14 0x0> (32 bits) and were built so; ours is built for 128 (vivado/shell/build.tcl), the value of a block
+ *              design that says nothing about it, so that an image loaded after ours that says nothing finds what it was built for.
  * xs_clock     switches the clock of the logic (pl0) on and sets it to 50 MHz. The bitstream cannot do this: the clock comes from the processor side
  *              and keeps the rate of the last setting, 100 MHz after the usual start. The program measures it before it starts anything.
  * xs_shell     the registers, for the driver uio_pdrv_genirq if the kernel was started with uio_pdrv_genirq.of_id=generic-uio. Without that the
@@ -23,7 +26,7 @@
 
 	xs_afi: xs_afi {
 		compatible = "xlnx,afi-fpga";
-		config-afi = <4 0>, <5 0>;
+		config-afi = <4 0>, <5 0>, <14 0xa00>;
 	};
 
 	xs_clock: xs_clock {

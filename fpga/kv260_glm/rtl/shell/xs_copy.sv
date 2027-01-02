@@ -1,8 +1,9 @@
 // The board trial of the shell: copies between two buffers through the logic, fills a buffer with a pattern, checks a buffer against it,
 // and gives the CRC-32 of the bytes it read and of the bytes it wrote. Registers on the bus of ctl_core; README.md has the map.
 //
-// A run ends in exactly one of three ways: `done`, `stopped`, or a bit of ERROR. In the last two cases part of the destination may be
-// written, never anything outside of it.
+// A run ends as `done`, as `stopped`, or with a bit of ERROR. `stopped` and a bit of ERROR can stand together: after a stop the bursts under way still
+// get their answers, and one of them may be an error. So software reads ERROR also after `stopped`, once STATUS says quiet. Unless a run ends as `done`,
+// part of the destination may be written, never anything outside of it.
 `default_nettype none
 module xs_copy #(
     parameter integer CHUNK_LG = 21,

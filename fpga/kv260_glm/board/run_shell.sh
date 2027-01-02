@@ -1,15 +1,18 @@
 #!/bin/bash
 # run_shell.sh: loads the trial image of the shell, tries the way to the board's memory, and puts the starter image back.
 #
-#   sudo ./run_shell.sh [options of shell_test] | tee shell.txt        for example --mb 64 --stops 200
+#   sudo ./run_shell.sh [options of shell_test]; echo "exit code $?"        for example --mb 64 --stops 200
 #
 # Everything lies in the folder of this script: xs-shell.bit.bin, xs-shell.dtbo, shell.json, shell_test.c, xs_regs.h.
-# The last line is PASS or FAIL. Exit code: 0 pass, 1 fail, 2 could not begin, 3 the image was left in place because its masters are not quiet.
+# The last line is PASS or FAIL. Exit code: 0 pass, 1 fail, 2 could not begin, 3 the image was left in place because its masters are not quiet,
+# 129, 130, 143 ended by a signal. Everything that is printed also goes into a log file beside this script, up to the last line with the exit code, also
+# when the terminal is lost or Ctrl-C ends a `| tee` behind this script (which would also hide the exit code; it is not needed).
 #
 # Settings in the environment:
 #   RELOADS=<n>   after the test: a pattern stays in memory while the image is taken out and loaded n times (default 0)
 #   PAGES=<n>     huge pages of 2 MiB to reserve (default: what --mb needs). Given back at the end.
 #   LIMIT_S=<n>   seconds for one call of the program (default 3600; the program is asked to end, never killed)
+#   LOG=<file>    the log (default: run_shell_<date>_<process>.log beside this script)
 #   SYS=<folder>  a stand-in for / , for trying this script without a board (test_board.py)
 #
 # The one rule that matters: the image is NEVER taken out while the logic may still have an access to memory under way. Every way out of this script
@@ -44,7 +47,42 @@ wait_for() {                                                            # wait_f
     say "expected '$1' to be loaded, found '$(loaded)'"
     return 1
 }
-program() { timeout --foreground -s INT "$LIMIT_S" "$PROG" "$@"; }
+# The program runs in the background, so that a signal to the script alone is acted on at once and not when the program ends. (INT is switched off for a
+# background process of a script, so it is asked to end with TERM.) The handler only passes the signal on. It must not use `wait`: bash 5.2 then waited for
+# ever in some runs, when the program had ended by itself in the same moment.
+sig="" pid="" running=0
+program() {
+    local rc
+    pid="" running=1
+    timeout --foreground -s TERM "$LIMIT_S" "$PROG" "$@" &
+    pid=$!
+    [ -z "$sig" ] || kill -TERM "$pid" 2>/dev/null                      # the signal came before the process had a number
+    while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+    wait "$pid"
+    rc=$?
+    running=0
+    [ "$rc" != 3 ] || safe=0
+    if [ -n "$sig" ]; then say "ended by a signal"; out "$sig"; fi
+    return $rc
+}
+xm() {                                                                  # xmutil: a signal never ends it half way; it is acted on afterwards
+    local p rc
+    pid="" running=1
+    (trap '' INT TERM HUP; exec xmutil "$@" 9>&-) &
+    p=$!
+    while kill -0 "$p" 2>/dev/null; do sleep 0.1; done
+    wait "$p"
+    rc=$?
+    running=0
+    if [ -n "$sig" ]; then say "ended by a signal"; out "$sig"; fi
+    return $rc
+}
+signalled() {                                                           # while program() or xm() runs: the program is asked to end, and they go on to out()
+    sig=$1
+    if [ "$running" = 0 ]; then out "$sig"; fi
+    [ -z "$pid" ] || kill -TERM "$pid" 2>/dev/null
+}
+out() { trap '' INT TERM HUP; exit "$1"; }                              # every way to leave(): from here on a signal cannot cut it short
 
 clock_on() {                                                            # a register access without a clock can stop the whole board
     local f r i
@@ -63,12 +101,12 @@ clock_on() {                                                            # a regi
     return 1
 }
 load_ours() {
-    xmutil loadapp "$APP" || say "xmutil loadapp $APP says: failed"
+    xm loadapp "$APP" || say "xmutil loadapp $APP says: failed"
     wait_for "$APP.bit.bin" && clock_on
 }
 put_starter_back() {
-    if [ "$(loaded)" = "$APP.bit.bin" ]; then xmutil unloadapp 0; wait_for "" || return 1; fi
-    if [ -z "$(loaded)" ]; then xmutil loadapp "$STARTER"; fi
+    if [ "$(loaded)" = "$APP.bit.bin" ]; then xm unloadapp 0; wait_for "" || return 1; fi
+    if [ -z "$(loaded)" ]; then xm loadapp "$STARTER"; fi
     wait_for "$STARTER.bit.bin"
 }
 
@@ -81,12 +119,12 @@ quiet() {                                                               # 0: our
 }
 leave() {
     local rc=$1
-    trap '' INT TERM HUP
+    trap '' INT TERM HUP PIPE                                           # PIPE: nobody may listen to this script any more, it must come to its end all the same
     trap - EXIT
+    sig=""
     if ! quiet; then
         say "THE MASTERS ARE NOT QUIET. The image stays loaded. Restart the board before anything else is loaded."
-        echo "FAIL run_shell: image left in place"
-        exit 3
+        last 3 "FAIL run_shell: image left in place (code 3)"
     fi
     if ! put_starter_back; then
         say "the starter image did not come back; look at 'xmutil listapps' and dmesg"
@@ -95,11 +133,17 @@ leave() {
     rm -f "$KEEP"
     if [ "$installed" = 1 ] && [ "$(loaded)" != "$APP.bit.bin" ]; then
         rm -f "$FW/$APP.bit.bin" "$FW/$APP.dtbo" "$FW/shell.json"
-        rmdir "$FW" || rc=1
+        [ ! -d "$FW" ] || rmdir "$FW" || rc=1
     fi
     if [ -n "$pages_before" ]; then echo "$pages_before" >"$NR"; fi
-    if [ "$rc" = 0 ]; then echo "PASS run_shell"; else echo "FAIL run_shell: see above (code $rc)"; fi
-    exit "$rc"
+    if [ "$rc" = 0 ]; then last 0 "PASS run_shell"; else last "$rc" "FAIL run_shell: see above (code $rc)"; fi
+}
+last() {                                                                # the last line; then the log gets its time to take everything
+    local i
+    echo "$2"
+    exec >/dev/null 2>&1
+    for ((i = 0; i < 50; i++)); do kill -0 "$logger" 2>/dev/null || break; sleep 0.1; done
+    exit "$1"
 }
 
 # ------------------------------------------------------------ before anything is changed
@@ -123,10 +167,17 @@ done
 case $mb in '' | *[!0-9]*) refuse "--mb needs a number" ;; esac
 PAGES=${PAGES:-$((mb + (RELOADS > 0 ? mb / 2 : 0)))}
 
+# The log: a tee of our own that no signal of the terminal ends and that goes on writing the file when nobody reads its output any more (-p).
+LOG=${LOG:-$HERE/run_shell_$(date +%Y%m%d_%H%M%S)_$$.log}
+: >"$LOG" || refuse "cannot write the log $LOG"
+exec > >(trap '' INT TERM HUP PIPE; exec tee -i -p "$LOG" 9>&-) 2>&1
+logger=$!
+trap '' PIPE
 trap 'leave $?' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
+trap 'signalled 130' INT
+trap 'signalled 143' TERM
+trap 'signalled 129' HUP
+say "log: $LOG"
 
 # ------------------------------------------------------------ memory first: with the time since the start of the board, pieces of 2 MiB become rare
 if [ "$thp" = 0 ] || [ "$RELOADS" -gt 0 ]; then
@@ -134,40 +185,38 @@ if [ "$thp" = 0 ] || [ "$RELOADS" -gt 0 ]; then
     echo $((pages_before + PAGES)) >"$NR"
     got=$(($(cat "$NR") - pages_before))
     say "huge pages: $PAGES wanted, $got received"
-    if [ "$got" -lt "$PAGES" ]; then say "too few. Restart the board and run this first, or take a smaller --mb, or --thp"; exit 2; fi
+    if [ "$got" -lt "$PAGES" ]; then say "too few. Restart the board and run this first, or take a smaller --mb, or --thp"; out 2; fi
 fi
 
 # ------------------------------------------------------------ the image
-mkdir -p "$FW" && installed=1 && cp "$HERE/$APP.bit.bin" "$HERE/$APP.dtbo" "$HERE/shell.json" "$FW/" || exit 2
-xmutil unloadapp 0
-wait_for "" || exit 2
-load_ours || exit 2
+installed=1                                                             # before the folder is there: a signal between the two must not leave it behind
+mkdir -p "$FW" && cp "$HERE/$APP.bit.bin" "$HERE/$APP.dtbo" "$HERE/shell.json" "$FW/" || out 2
+xm unloadapp 0
+wait_for "" || out 2
+load_ours || out 2
 say "loaded: $(loaded), $(cat "$STATE")"
 
 touch=1
 program "$@"
 rc=$?
-[ "$rc" = 3 ] && safe=0
-[ "$rc" = 0 ] || exit "$rc"
+[ "$rc" = 0 ] || out "$rc"
 
 # ------------------------------------------------------------ does memory keep its contents while another image is loaded?
 if [ "$RELOADS" -gt 0 ]; then
     program --mb "$mb" --keep "$KEEP"
     rc=$?
-    [ "$rc" = 3 ] && safe=0
-    [ "$rc" = 0 ] || exit "$rc"
+    [ "$rc" = 0 ] || out "$rc"
     for ((i = 1; i <= RELOADS; i++)); do
-        quiet || { safe=0; exit 3; }
+        quiet || { safe=0; out 3; }
         touch=0
-        xmutil unloadapp 0
-        wait_for "" || exit 1
-        load_ours || exit 1
+        xm unloadapp 0
+        wait_for "" || out 1
+        load_ours || out 1
         touch=1
         program --mb "$mb" --keep "$KEEP" --verify
         rc=$?
-        [ "$rc" = 3 ] && safe=0
-        [ "$rc" = 0 ] || { say "after loading the image again, number $i"; exit "$rc"; }
+        [ "$rc" = 0 ] || { say "after loading the image again, number $i"; out "$rc"; }
     done
     say "memory kept its contents over $RELOADS loads"
 fi
-exit 0
+out 0

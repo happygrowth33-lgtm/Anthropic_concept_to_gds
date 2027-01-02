@@ -36,8 +36,8 @@ def tree(out, patched, bench):
             (out / d.name).symlink_to(d)
     if patched:
         for p in prep.patched_paths(prep.PATCHES):
-            if (out / p).resolve().is_relative_to(ROOT):    # a linked folder: a copy of it first
-                top = out / Path(p).parts[0]
+            top = out / Path(p).parts[0]
+            if top.is_symlink():                            # a linked folder: a copy of it first
                 top.unlink()
                 shutil.copytree(ROOT / top.name, top)
             (out / p).write_bytes(prep.source(p))

@@ -1,4 +1,4 @@
-"""Mistakes for `run.py mutants`: name -> (file, text that stands there once, text to put in its place)."""
+"""Mistakes for `run.py mutants`: name -> (file, text that stands there once, text to put in its place). ALL: tried with the whole top; PARTS: with tb_parts.sv."""
 ALL = {
     "rd_burst_over_border":   ("xs_rd.sv", "assign len       = (ask < {24'd0, room16}) ? ask[4:0] : room16;", "assign len       = (ask < 29'd16) ? ask[4:0] : 5'd16;"),
     "wr_burst_over_border":   ("xs_wr.sv", "assign len       = (ask < {24'd0, room16}) ? ask[4:0] : room16;", "assign len       = (ask < 29'd16) ? ask[4:0] : 5'd16;"),
@@ -22,4 +22,34 @@ ALL = {
     "one_side_goes_on":       ("xs_copy.sv", "assign halt     = stop_r || bad_end;", "assign halt     = stop_r;"),
     "table_open_in_a_run":    ("xs_copy.sv", "assign tab_we    = we && tab_sel && reg_strb == 4'hF && can_touch;", "assign tab_we    = we && tab_sel && reg_strb == 4'hF;"),
     "axil_late_to_next":      ("xs_axil.sv", "assign end_ok    = reg_valid && reg_ready && !given_up;", "assign end_ok    = reg_valid && reg_ready;"),
+    "axil_waits_behind_dead": ("xs_axil.sv", "assign dead      = reg_valid && given_up;", "assign dead      = 1'b0;"),
+    "counters_wrong":         ("xs_copy.sv", "{31'd0, m_wvalid && m_wready};", "{31'd0, m_wvalid};"),
+    "bursts_miscounted":      ("xs_copy.sv", "n_rburst <= n_rburst + {31'd0, rd_burst};", "n_rburst <= n_rburst + {31'd0, m_arvalid};"),
+    "n_run_wrong":            ("xs_copy.sv", "n_run    <= n_run    + {31'd0, busy};", "n_run    <= n_run    + {31'd0, !quiet};"),
+    "stopped_hides_error":    ("xs_copy.sv", ".clear(clear_err), .limit, .cmd_valid(wr_cmd)", ".clear(clear_err || stopped), .limit, .cmd_valid(wr_cmd)"),
+}
+PARTS = {
+    "rd_ready_not_quiet":     ("xs_rd.sv", "assign cmd_ready = !run && quiet && !stop && !err;", "assign cmd_ready = !run && !stop && !err;"),
+    "wr_ready_not_quiet":     ("xs_wr.sv", "assign cmd_ready = !run && quiet && !stop && !err;", "assign cmd_ready = !run && !stop && !err;"),
+    "rd_clear_while_owed":    ("xs_rd.sv", "if (clear && quiet) begin", "if (clear) begin"),
+    "wr_clear_while_owed":    ("xs_wr.sv", "if (clear && quiet) begin", "if (clear) begin"),
+    "rd_time_ignores_data":   ("xs_rd.sv", "if (quiet || (m_arvalid && m_arready) || m_rvalid) wait_cnt <= '0;", "if (quiet || (m_arvalid && m_arready)) wait_cnt <= '0;"),
+    "wr_time_ignores_data":   ("xs_wr.sv", "|| sent || m_bvalid) wait_cnt <= '0;", "|| m_bvalid) wait_cnt <= '0;"),
+    "rd_decerr_ignored":      ("xs_rd.sv", "if (m_rresp[1])           e_resp  <= 1'b1;", "if (m_rresp == 2'd2)      e_resp  <= 1'b1;"),
+    "wr_decerr_ignored":      ("xs_wr.sv", "if (b_ok && m_bresp[1]) e_resp  <= 1'b1;", "if (b_ok && m_bresp == 2'd2) e_resp  <= 1'b1;"),
+    "wr_b_before_data":       ("xs_wr.sv", "m_bvalid && owed != '0 && !(owed == 4'd1 && (w_left != '0 || m_awvalid));", "m_bvalid && owed != '0;"),
+    "wr_no_burst_limit":      ("xs_wr.sv", "aw_free && w_free && !owed[3] &&", "aw_free && w_free && owed != 4'd15 &&"),
+    "rd_limit0_times_out":    ("xs_rd.sv", "else if (limit != '0)", "else if (1'b1)"),
+    "wr_limit0_times_out":    ("xs_wr.sv", "else if (limit != '0)", "else if (1'b1)"),
+    "rd_stray_ignored":       ("xs_rd.sv", "if (m_rvalid && due == '0) e_proto <= 1'b1;", ""),
+    "rd_starts_under_stop":   ("xs_rd.sv", "assign go        = run && !stop &&", "assign go        = run &&"),
+    "axil_reads_last":        ("xs_axil.sv", "assign pick_wr   = wr_can && !(rd_can && last_was_wr);", "assign pick_wr   = wr_can;"),
+    "axil_writes_last":       ("xs_axil.sv", "assign pick_wr   = wr_can && !(rd_can && last_was_wr);", "assign pick_wr   = wr_can && !rd_can;"),
+    "axil_write_over_b":      ("xs_axil.sv", "assign wr_can    = aw_full && w_full && !s_bvalid && !reg_valid;", "assign wr_can    = aw_full && w_full && !reg_valid;"),
+    "axil_read_over_r":       ("xs_axil.sv", "assign rd_can    = ar_full && !s_rvalid && !reg_valid;", "assign rd_can    = ar_full && !reg_valid;"),
+    "axil_mixed_data":        ("xs_axil.sv", "assign s_wready  = !w_full;", "assign s_wready  = 1'b1;"),
+    "axil_dead_read_waits":   ("xs_axil.sv", "assign lost_rd   = dead && ar_full && !s_rvalid;", "assign lost_rd   = 1'b0;"),
+    "axil_dead_write_waits":  ("xs_axil.sv", "assign lost_wr   = dead && aw_full && w_full && !s_bvalid;", "assign lost_wr   = 1'b0;"),
+    "axil_lost_not_said":     ("xs_axil.sv", "if (lost_wr || lost_rd) late <= 1'b1;", ""),
+    "crc_full_path":          ("xs_crc32.sv", "else if (en_q)      state <= step16(state, d_q);", "else if (en_q)      state <= step16(state, data);"),
 }

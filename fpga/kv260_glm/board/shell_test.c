@@ -68,6 +68,7 @@ uint32_t xs_model_rd(unsigned a);
 void xs_model_wr(unsigned a, uint32_t v);
 void xs_model_map(uint64_t phys, void *virt);
 void xs_model_sync(void *p, size_t n);
+uint64_t xs_model_moved(void);
 static uint32_t rd(unsigned a) { return xs_model_rd(a); }
 static void wr(unsigned a, uint32_t v) { xs_model_wr(a, v); }
 static void sync_lines(void *p, size_t n) { lines_out(p, n); xs_model_sync(p, n); }
@@ -194,6 +195,9 @@ static uint64_t phys_of(int fd, const void *p)                      /* 0 = not t
     uint64_t e = 0;
     long ps = sysconf(_SC_PAGESIZE);
     if (pread(fd, &e, 8, (off_t)((uintptr_t)p / ps * 8)) != 8) return 0;
+#ifdef XS_MODEL
+    e += xs_model_moved() / ps;                                     /* as if the kernel had moved the page */
+#endif
     return e >> 63 ? (e & ((1ull << 55) - 1)) * ps : 0;
 }
 static uint64_t chunk_phys(int fd, const uint8_t *p)                /* 0 unless the 2 MiB are one aligned piece of memory */
@@ -496,6 +500,7 @@ int main(int argc, char **argv)
     struct sigaction sa = {.sa_handler = on_signal};
     sigaction(SIGINT, &sa, NULL); sigaction(SIGTERM, &sa, NULL); sigaction(SIGHUP, &sa, NULL);
     signal(SIGBUS, on_bus_error);
+    signal(SIGPIPE, SIG_IGN);                                       /* nobody may read the output any more: the end and its exit code stay the same */
     crc_init();
     if (crc_add(0, (const uint8_t *)"123456789", 9) != 0xCBF43926u) leave(2, "the CRC of this program is wrong");
 

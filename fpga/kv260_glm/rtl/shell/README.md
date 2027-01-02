@@ -29,6 +29,15 @@ This is the part of both FPGA images that is not our chip. It is tried on the bo
 - A table entry may be written only while the masters are quiet; `xs_copy` enforces this.
 - More than one reader or writer in an image: give each its own port (the processor has four HP ports) or put a switch before one port; neither is here.
 
+## The register bridge, for whoever builds on it
+
+- A register that does not answer within `LIMIT` (4,096) cycles ends the access: a read gives 0xDEADBEEF, a write OKAY, `late` is 1 for one cycle. The register bus stays held until the answer
+  comes, and until then every further access ends at once in the same way **without reaching a register**. The processor never hangs, but a write to STOP is then lost, too:
+  read STOP back. If it does not read 1, the masters cannot be stopped by software; do not unload the image, restart the board.
+- A block that answers every access (as `xs_copy` does, two cycles) never comes into this state.
+- **The clock.** From loading the image until the driver of the clock has run, the logic runs at the rate of the image before, perhaps 100 MHz. The trial image does nothing in that time. An image
+  whose logic starts by itself or keeps state that a too fast clock can spoil must stay in reset until software has confirmed the clock: a reset bit in a register, 1 after loading.
+
 ## Registers of the trial image
 
 32 bits, byte offsets; the block design puts them at 0xA0000000. Same names in `board/xs_regs.h`.
@@ -51,7 +60,8 @@ This is the part of both FPGA images that is not our chip. It is tried on the bo
 | 054 | CLOCK | counts always; software measures the clock with it |
 | 400 .. 7FC | TABLE | bit 31 valid, below it physical address >> 21; reads as 0 during a run |
 
-A run ends as `done`, `stopped`, or with a bit of ERROR. In the last two cases part of the destination may be written, nothing outside of it.
+A run ends as `done`, as `stopped`, or with a bit of ERROR. **`stopped` and a bit of ERROR can stand together**: after a stop the bursts under way still get their answers, and
+one may be an error. Read ERROR also after `stopped`, once STATUS says quiet. Unless a run is `done`, part of the destination may be written, nothing outside of it.
 
 **The CRC.** The image tool has no CRC per page (its manifest has SHA-256 per expert), so there was none to match. This one is `zlib.crc32`; with
 `PARTIAL = 0` the block takes one 16-byte beat per cycle and fits the page check: 256 beats for a page of 4,096 bytes.
@@ -64,5 +74,5 @@ of Yosys demands that, too). The top is Verilog, as a module reference in a bloc
 
 ## Size
 
-Yosys for UltraScale+, flat, not placed: 6,623 LUT as logic, 512 as memory, 2,120 flip-flops, no block RAM, no DSP; longest path 14 LUT levels (the CRC of a partial beat).
-Of this the reusable part is small (the same run with the hierarchy kept, estimated cells): read master 239, write master 192, table 370, AXI4-Lite 104, plus the 512 as memory. The two CRCs with partial beats take 1,794 each.
+Yosys for UltraScale+, flat, not placed: 6,874 LUT as logic (6,623 before the register bridge learned to answer behind a dead register; that block alone: 110 before, 116 now; the rest is scatter of the tool), 512 as memory, 2,120 flip-flops, no block RAM, no DSP; longest path 14 LUT levels (the CRC of a partial beat).
+Of this the reusable part is small (a run before that change with the hierarchy kept, estimated cells): read master 239, write master 192, table 370, AXI4-Lite 104, plus the 512 as memory. The two CRCs with partial beats take 1,794 each.

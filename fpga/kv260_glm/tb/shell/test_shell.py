@@ -6,9 +6,11 @@ import zlib
 import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import ClockCycles, FallingEdge, RisingEdge, with_timeout
+from cocotb.utils import get_sim_time
 
 ID, CMD, STOP, STATUS, ERROR, MODE, SRC, DST, LEN, SEED, LIMIT = 0x00, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x28, 0x2C
 CRC_RD, CRC_WR, BAD, BAD_AT = 0x30, 0x34, 0x38, 0x3C
+COUNTERS = {0x40: "c_ar", 0x44: "c_r", 0x48: "c_aw", 0x4C: "c_w", 0x50: "c_busy"}       # of the last run; what the bench counts itself
 TABLE = 0x400
 COPY, FILL, CHECK, CRC = range(4)
 BUSY, QUIET, DONE, STOPPED, MISMATCH = 1, 2, 4, 8, 16
@@ -120,12 +122,14 @@ class Bench:
     async def run(self, mode, src, dst, n, seed=0):
         """One run to its end, everything compared."""
         d = self.d
-        before = int(d.wbytes.value)
+        before, counts = int(d.wbytes.value), {a: int(getattr(d, c).value) for a, c in COUNTERS.items()}
         await self.setup(mode, src, dst, n, seed)
         await self.start()
         await self.ended()
         st, er = await self.rd(STATUS), await self.rd(ERROR)
         assert er == 0 and st & ~MISMATCH == QUIET | DONE, f"status {st:#x} error {er:#x}"
+        for a, c in COUNTERS.items():
+            assert await self.rd(a) == int(getattr(d, c).value) - counts[a], f"counter {a:#x} ({c})"
         crc = await self.compare(mode if mode != CRC else CHECK, src, dst, n, seed)
         if mode != FILL: assert await self.rd(CRC_RD) == crc, "CRC of the bytes read"
         if mode in (COPY, FILL):
@@ -366,6 +370,39 @@ async def errors(dut):
 
 
 @cocotb.test()
+async def stopped_and_error(dut):
+    """A stop, and only then an error answer to a burst that was under way: `stopped` and the bit of ERROR stand together, and the next start waits for a clear."""
+    b, rng = Bench(dut), random.Random(21)
+    await b.begin()
+    ent, s0, d0, size = two_regions(b, rng)
+    await b.table(ent, rng)
+    for knob, counter, started, bit in (("err_b", "c_b", "c_aw", WR_RESP), ("err_r", "c_r", "c_ar", RD_RESP)):
+        dut.lat.value = 150
+        first = int(getattr(dut, started).value)
+        getattr(dut, knob).value = int(getattr(dut, counter).value) + 1
+        await b.setup(COPY, s0 + 3, d0 + 9, 3000)
+        await b.start()
+        for _ in range(1000):
+            if int(getattr(dut, started).value) >= first + 2: break
+            await RisingEdge(dut.clk)
+        await b.wr(STOP, 1)
+        await ClockCycles(dut.clk, 5)
+        st = await b.rd(STATUS)
+        assert st == STOPPED and await b.rd(ERROR) == 0, f"{knob}: the error came too early for this test, status {st:#x}"
+        for _ in range(300):
+            if (st := await b.rd(STATUS)) & QUIET: break
+        er = await b.rd(ERROR)
+        assert st == QUIET | STOPPED and er == bit, f"{knob}: status {st:#x} error {er:#x}"
+        await b.wr(STOP, 0)
+        await b.start()
+        assert await b.rd(ERROR) == bit | REFUSED
+        getattr(dut, knob).value = -1
+        await b.wr(CMD, 2)
+        await b.compare(COPY, s0 + 3, d0 + 9, 3000, part=1)
+        await b.run(COPY, s0 + 3, d0 + 9, 3000)
+
+
+@cocotb.test()
 async def refused(dut):
     """What is not in the table is not touched."""
     b, rng = Bench(dut), random.Random(11)
@@ -428,6 +465,35 @@ async def late_register(dut):
         assert is_late == (slow > 31), f"{slow} cycles"
         assert got == (0xDEADBEEF if is_late else have[i]) or got == have[i] == v, f"access {k}: {got:#x}"
         late += is_late
+        if is_late: await ClockCycles(dut.clk, 70)              # until the register has answered: before that, a further access would be lost (dead_register)
     b.rules()
     dut._log.info(f"RESULT late={late} of 200")
     assert late > 20
+
+
+@cocotb.test()
+async def dead_register(dut):
+    """xs_axil alone: behind a register that never answers, every further access ends at once; when the register answers after all, all is well again."""
+    b = Bench(dut)
+    await b.begin()
+    for i in range(16): await b.wr(4 * i, 100 + i, sel=1)
+
+    async def timed(what):
+        t, n = get_sim_time("ns"), int(dut.n_late.value)
+        got = await what
+        cycles = (get_sim_time("ns") - t) / 20
+        await ClockCycles(dut.clk, 2)
+        return got, cycles, int(dut.n_late.value) - n
+    for first_is_read in (1, 0):
+        dut.slow.value = 1 << 30
+        got, cycles, late = await timed(b.rd(4, sel=1) if first_is_read else b.wr(4, 777, sel=1))
+        assert late == 1 and cycles > 32 and got in (0xDEADBEEF, None), f"{got} after {cycles} cycles, late {late}"
+        for k in range(20):
+            got, cycles, late = await timed(b.rd(4 * (k % 16), sel=1) if k % 3 else b.wr(4 * (k % 16), 999, sel=1))
+            assert cycles < 12 and late == 1 and got == (0xDEADBEEF if k % 3 else None), f"access {k} behind the dead register: {got} after {cycles} cycles, late {late}"
+        dut.slow.value = 0
+        await ClockCycles(dut.clk, 5)
+        for i in range(16):                                     # the writes behind the dead register were lost, the one that it held has come through
+            got, _, late = await timed(b.rd(4 * i, sel=1))
+            assert late == 0 and got == (777 if i == 1 and not first_is_read else 100 + i), f"register {i}: {got}"
+    b.rules()

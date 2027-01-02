@@ -45,7 +45,7 @@ def board():
     at = tree(work / "t", True, bench=True)
     params = [f"{k}={v}" for k, v in BOARD.items()]
     bad = []
-    for plant in ("", "10"):                                 # word 9 holds scales, word 10 codes of weights
+    for plant in ("", "6"):                                  # word 6 holds codes of weights; this bit changes a result by 128 x 2**-20 only
         log = work / f"board{plant}.log"
         rc = run(at, ["tb/run.py", "m4", *params], log, MODEL="glm53f", LAYERS=1, EXPERTS=8, TOK=1, ATT=0, STAGE=0, PLANT=plant,
                  BUILD_ROOT=at / "build", RESULTS_DIR=at / "results", WARN="-Wno-WIDTHTRUNC -Wno-ASCRANGE")

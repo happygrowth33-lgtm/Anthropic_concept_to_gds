@@ -1,8 +1,10 @@
 // AXI4-Lite slave -> the register bus of ctl_core (reg_valid held with stable contents until reg_ready; reg_rdata counts in that cycle).
 //
 // One access at a time; a waiting write and a waiting read take turns. A register that does not answer within LIMIT cycles ends the
-// access all the same, as in ctl_core: a read gives 0xDEADBEEF, `late` is set for one cycle, and the bus stays held until the answer comes.
-// The response is OKAY also then. On this processor an error response to a write arrives as an asynchronous abort, which Linux cannot
+// access all the same: a read gives 0xDEADBEEF, `late` is set for one cycle, and the bus stays held until the answer comes. Until then every
+// further access ends at once in the same way, without reaching the bus, as in ctl_core: the processor is never held up, but a write (also one to a
+// STOP register) is LOST. Software sees it by reading back. Logic behind this bridge that must stop also then has to use `late` itself.
+// The response is OKAY also in these cases. On this processor an error response to a write arrives as an asynchronous abort, which Linux cannot
 // pin on a program; a sticky bit in a register is the safer message.
 `default_nettype none
 module xs_axil #(
@@ -45,6 +47,7 @@ module xs_axil #(
     logic              last_was_wr;
     logic [31:0]       cnt;
     logic              wr_can, rd_can, pick_wr, pick_rd, end_ok, end_late;
+    logic              dead, lost_wr, lost_rd;                          // the bus is held by an access that was given up
 
     assign s_bresp   = 2'b00;
     assign s_rresp   = 2'b00;
@@ -57,6 +60,9 @@ module xs_axil #(
     assign pick_rd   = rd_can && !pick_wr;
     assign end_ok    = reg_valid && reg_ready && !given_up;
     assign end_late  = reg_valid && !reg_ready && !given_up && cnt == LIMIT - 1;
+    assign dead      = reg_valid && given_up;
+    assign lost_wr   = dead && aw_full && w_full && !s_bvalid;
+    assign lost_rd   = dead && ar_full && !s_rvalid;
 
     always_ff @(posedge clk)
         if (!rst_n) begin
@@ -125,6 +131,17 @@ module xs_axil #(
                     s_rdata  <= end_ok ? reg_rdata : 32'hDEADBEEF;
                     ar_full  <= 1'b0;
                 end
+            end
+            if (lost_wr || lost_rd) late <= 1'b1;
+            if (lost_wr) begin
+                s_bvalid <= 1'b1;
+                aw_full  <= 1'b0;
+                w_full   <= 1'b0;
+            end
+            if (lost_rd) begin
+                s_rvalid <= 1'b1;
+                s_rdata  <= 32'hDEADBEEF;
+                ar_full  <= 1'b0;
             end
         end
 endmodule

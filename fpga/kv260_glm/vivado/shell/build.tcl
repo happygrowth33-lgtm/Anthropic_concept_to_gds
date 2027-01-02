@@ -30,7 +30,8 @@ update_compile_order -fileset sources_1
 # ---------------------------------------------------------------- block design
 create_bd_design shell
 
-# The processor: one port for the registers (HPM0), one for the memory (HP0 = "SAXIGP2", 128 bits), one clock, one reset.
+# The processor: one port for the registers (HPM0, 128 bits), one for the memory (HP0 = "SAXIGP2", 128 bits), one clock, one reset.
+# Both widths also stand in registers of the processor side that no bitstream sets: board/xs-shell.dts sets the same widths there (dry_run.tcl compares).
 create_bd_cell -type ip -vlnv xilinx.com:ip:zynq_ultra_ps_e:3.4 ps
 apply_bd_automation -rule xilinx.com:bd_rule:zynq_ultra_ps_e -config {apply_board_preset "1"} [get_bd_cells ps]
 set_property -dict [list \
@@ -38,6 +39,7 @@ set_property -dict [list \
     CONFIG.PSU__USE__M_AXI_GP1 0 \
     CONFIG.PSU__USE__M_AXI_GP2 0 \
     CONFIG.PSU__USE__S_AXI_GP2 1 \
+    CONFIG.PSU__MAXIGP0__DATA_WIDTH 128 \
     CONFIG.PSU__SAXIGP2__DATA_WIDTH 128 \
     CONFIG.PSU__FPGA_PL0_ENABLE 1 \
     CONFIG.PSU__CRL_APB__PL0_REF_CTRL__FREQMHZ $mhz \

@@ -1,5 +1,6 @@
 # Plays build.tcl without Vivado: tclsh dry_run.tcl. Finds mistakes of Tcl itself, pins of our top that do not exist, and cells that are used
-# before they are made. It says NOTHING about whether Vivado accepts the commands or their arguments.
+# before they are made, and settings of the processor side (width of both ports, clock) that differ between build.tcl and the overlay
+# board/xs-shell.dts. It says NOTHING about whether Vivado accepts the commands or their arguments.
 set here [file dirname [file normalize [info script]]]
 set out [file join [expr {[info exists env(TMPDIR)] ? $env(TMPDIR) : "/tmp"}] xs_dry_[pid]]
 set f [open [file join $here .. .. rtl shell xs_copy_top.v]]; set top [read $f]; close $f
@@ -26,6 +27,14 @@ set argv [list $out]; set argc 1
 set rc [catch {source [file join $here build.tcl]} msg]
 file delete -force $out
 if {$rc} {lappend bad "build.tcl stops: $msg"}
+set f [open [file join $here build.tcl]]; set b [read $f]; close $f
+set f [open [file join $here .. .. board xs-shell.dts]]; set d [read $f]; close $f
+foreach {what setting codes reg shift} {HPM0 MAXIGP0 {32 0 64 1 128 2} 14 8  "HP0 reads" SAXIGP2 {32 2 64 1 128 0} 4 0  "HP0 writes" SAXIGP2 {32 2 64 1 128 0} 5 0} {
+    if {![regexp "\n\\s*CONFIG.PSU__${setting}__DATA_WIDTH (\\d+)" $b - w]} {lappend bad "$what: build.tcl sets no width"; continue}
+    if {![regexp "config-afi = \[^;\]*<$reg (\\w+)>" $d - v]} {lappend bad "$what: the overlay does not set register $reg"; continue}
+    if {(($v >> $shift) & 3) != [dict get $codes $w]} {lappend bad "$what: build.tcl has $w bits, the overlay writes $v into register $reg"}
+}
+if {![regexp {assigned-clock-rates = <(\d+)>} $d - hz] || $hz != $mhz * 1000000} {lappend bad "the overlay sets another clock than $mhz MHz"}
 puts "commands of Vivado in build.tcl: [lsort -unique [concat $used {get_property get_cells get_nets write_bitstream}]]"
 foreach b $bad {puts $b}
 puts [expr {$bad eq "" ? "PASS" : "FAIL"}]\ dry_run

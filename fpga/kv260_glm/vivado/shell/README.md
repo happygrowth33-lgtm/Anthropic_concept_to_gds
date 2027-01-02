@@ -1,6 +1,7 @@
 # The trial image of the shell in Vivado 2022.2
 
-**Never run.** Nobody who wrote this has Vivado. `tclsh dry_run.tcl` plays the script with stand-ins for all commands of Vivado: it finds mistakes of Tcl and wrong pin names of our top, nothing else.
+**Never run.** Nobody who wrote this has Vivado. `tclsh dry_run.tcl` plays the script with stand-ins for all commands of Vivado: it finds mistakes of Tcl and wrong pin names of our top, and compares
+widths and clock with the overlay (`board/xs-shell.dts`), nothing else.
 
     vivado -mode batch -source build.tcl -tclargs /path/to/out [/path/to/board_definitions]
     ./pack.sh /path/to/out /path/to/new_folder          # needs dtc
@@ -15,6 +16,7 @@ The block design: processor (`ps`) → `axi_ctl` → registers of `xs_copy_top` 
 |---|---|---|
 | project, board preset, HPM0 → SmartConnect, `proc_sys_reset`, module reference in Verilog, `synth_checkpoint_mode None`, wrapper, `synth_design` to `write_bitstream`, `bootgen` | the same commands built other images for this board with 2022.2 | SystemVerilog files below the Verilog top: done before, but not these files |
 | `PSU__USE__S_AXI_GP2` and `SAXIGP2` are HP0; `saxihp0_fpd_aclk`; segments `SAXIGP2/HP0_DDR_LOW`, `HP0_DDR_HIGH`, `HP0_LPS_OCM`, `HP0_QSPI`; `exclude_bd_addr_seg` | Xilinx/kria-vitis-platforms, scripts config_bd.tcl | the script of kv260_bist maps the upper range for HP1 and HP2; the only one that names it for HP0 excludes it, so **HP0_DDR_HIGH itself has no example**. If the segment is missing, the script says what to set |
+| `PSU__MAXIGP0__DATA_WIDTH 128`, register port HPM0 | name and value in Xilinx/Kria-PYNQ base.tcl; the value 2 = 128 bits of the matching register in Xilinx/embeddedsw psu_init.c (`afi_fs`, 0xFD615000) | Xilinx's own applications for this board use 32 bits on both sides; 128 with this overlay has not been tried |
 | `assign_bd_address`, upper range 32 GiB at 0x8_0000_0000 | offset and range as kv260_bist uses them for HP1 and HP2 | that a master with 40 address bits gets the whole range |
 | names `top/s_axi`, `top/m_axi`, `get_bd_addr_segs top/s_axi/*`, `get_bd_addr_spaces top/m_axi` | derived from Vivado's rule for ports s_axi_* and m_axi_* and the X_INTERFACE lines in `xs_copy_top.v` | all of it: the inference, the segment name, AXI4 without ID signals, the width of 40 address bits against 49 at HP0 |
 | `PSU__CRL_APB__PL0_REF_CTRL__ACT_FREQMHZ` | occurs in Xilinx/Kria-PYNQ base.tcl | whether it is up to date after `set_property` |

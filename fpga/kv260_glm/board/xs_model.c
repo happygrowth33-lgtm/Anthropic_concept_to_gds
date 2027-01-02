@@ -9,12 +9,16 @@
  *   error  an error answer in the 4th run       clock  the clock runs twice as fast
  *   image  another image is loaded              late   writes still arrive after "nothing under way"
  *   edge   a stop cuts a burst                  stray  the run after the 10th also changes a byte before its destination
- *   nocache  the program's cache operations do nothing (as if they were missing) */
+ *   moved  from the 5th run on, pagemap shows other addresses than before      slow   not quiet for 1.5 s after a stop
+ *   nocache  the program's cache operations do nothing (as if they were missing)
+ *
+ * XS_TRACE = a file: every process writes down there when it writes STOP and when it first reads "nothing under way" after that, so that a test sees what the guard does. */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 #include "xs_regs.h"
 
 #define CHUNK ((size_t)1 << XS_CHUNK_LG)
@@ -23,9 +27,19 @@ static struct { uint64_t phys; uint8_t *virt, *dram, *base; } ch[XS_ENTRIES];
 static unsigned n_ch, n_runs;
 static uint32_t r_stop, r_mode, r_src, r_dst, r_len, r_seed, r_limit = 1 << 20, r_err, r_bad, r_bad_at, crc_rd, crc_wr, n_run, tab[XS_ENTRIES];
 static uint32_t at, late_at;                                    /* bytes of the run done so far */
-static int busy, done, stopped, hung, late_left;
+static int busy, done, stopped, hung, late_left, said_quiet, stop_pid;
 static const char *planted;
 static int fault(const char *f) { if (!planted && !(planted = getenv("XS_FAULT"))) planted = ""; return *planted && !strcmp(planted, f); }
+
+static double stop_time;
+static double seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+static void trace(const char *what)
+{
+    const char *f = getenv("XS_TRACE");
+    FILE *o = f ? fopen(f, "a") : NULL;
+    if (o) { fprintf(o, "%d %s\n", (int)getpid(), what); fclose(o); }
+}
+uint64_t xs_model_moved(void) { return fault("moved") && n_runs >= 5 ? CHUNK : 0; }
 
 void xs_model_map(uint64_t phys, void *virt)
 {
@@ -106,7 +120,10 @@ uint32_t xs_model_rd(unsigned a)
     case XS_ID: return fault("image") ? 0x12345678 : XS_ID_VALUE;
     case XS_SHAPE: return 40u << 24 | XS_CHUNK_LG << 16 | 8 << 8 | 1;
     case XS_STOP: return r_stop;
-    case XS_STATUS: pass_time(); return (uint32_t)(busy | (!busy && !hung) << 1 | done << 2 | stopped << 3 | (r_bad != 0) << 4);
+    case XS_STATUS: pass_time();
+        if (fault("slow") && r_stop && seconds() < stop_time + 1.5) return XS_BUSY;
+        if (r_stop && !said_quiet && !busy && !hung) { said_quiet = 1; trace("quiet"); }
+        return (uint32_t)(busy | (!busy && !hung) << 1 | done << 2 | stopped << 3 | (r_bad != 0) << 4);
     case XS_ERROR: return r_err;
     case XS_LIMIT: return r_limit;
     case XS_CRC_RD: return ~crc_rd;
@@ -123,7 +140,7 @@ void xs_model_wr(unsigned a, uint32_t v)
     int can = !busy && !hung;
     if (a >= XS_TABLE && a < XS_TABLE + 4 * XS_ENTRIES) { if (can) tab[(a - XS_TABLE) / 4] = v; else r_err |= XS_E_TABLE; return; }
     switch (a) {
-    case XS_STOP: r_stop = v & 1; break;
+    case XS_STOP: if ((v & 1) && (!r_stop || stop_pid != getpid())) { stop_time = seconds(); stop_pid = getpid(); } r_stop = v & 1; said_quiet = 0; trace(r_stop ? "stop" : "go"); break;
     case XS_MODE: r_mode = v & 3; break;
     case XS_SRC: r_src = v; break;
     case XS_DST: r_dst = v; break;
